@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0f766e">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Seasonal Overlay">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <title>Seasonal Stock Overlay</title>
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="icon" href="/static/icons/icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/static/icons/icon.svg">
+    <link rel="stylesheet" href="/static/styles.css">
+    <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <div class="brand">
+          <div>
+            <h1>Seasonal Overlay</h1>
+            <p><span id="stock-count">{{ facets.total }}</span> tickers US · <span id="enriched-count">{{ facets.enriched }}</span> enrichis</p>
+          </div>
+          <button id="refreshListings" class="icon-button" title="Rafraichir les tickers US">
+            <i data-lucide="refresh-cw"></i>
+          </button>
+        </div>
+
+        <div class="control-stack">
+          <label class="field">
+            <span>Recherche</span>
+            <input id="searchInput" type="search" placeholder="AAPL, Tesla, Microsoft">
+          </label>
+
+          <div class="two-col">
+            <label class="field">
+              <span>Secteur</span>
+              <select id="sectorFilter">
+                <option value="">Tous</option>
+                {% for sector in facets.sectors %}
+                  <option value="{{ sector }}">{{ sector }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <label class="field">
+              <span>Industrie</span>
+              <select id="industryFilter">
+                <option value="">Toutes</option>
+                {% for industry in facets.industries %}
+                  <option value="{{ industry }}">{{ industry }}</option>
+                {% endfor %}
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <div id="stockList" class="stock-list">
+          {% for stock in stocks %}
+            <button class="stock-row" data-symbol="{{ stock.symbol }}">
+              <strong>{{ stock.symbol }}</strong>
+              <span>{{ stock.name }}</span>
+              <small>{{ stock.sector or stock.exchange or "US stock" }}</small>
+            </button>
+          {% endfor %}
+        </div>
+      </aside>
+
+      <main class="main-panel">
+        <section class="toolbar">
+          <div class="selected-stock">
+            <span id="selectedSymbol">AAPL</span>
+            <strong id="selectedName">Apple Inc.</strong>
+            <small id="selectedMeta">Technology · Consumer Electronics</small>
+          </div>
+
+          <div class="analysis-controls">
+            <label class="compact-field">
+              <span>Debut</span>
+              <input id="asOfInput" type="date" value="{{ today }}">
+            </label>
+            <label class="compact-field">
+              <span>Fin</span>
+              <input id="endDateInput" type="date">
+            </label>
+            <label class="compact-field">
+              <span>Annees</span>
+              <input id="yearsInput" type="number" min="3" max="25" value="10">
+            </label>
+            <label class="compact-field">
+              <span>Swing min</span>
+              <input id="minWindowInput" type="number" min="1" max="60" value="5">
+            </label>
+            <label class="compact-field">
+              <span>Swing max</span>
+              <input id="maxWindowInput" type="number" min="2" max="90" value="30">
+            </label>
+            <button id="runAnalysis" class="primary-button">
+              <i data-lucide="play"></i>
+              Analyser
+            </button>
+          </div>
+        </section>
+
+        <section class="event-panel">
+          <div class="event-heading">
+            <div>
+              <h2>Evenements majeurs</h2>
+              <p>Exclus ces annees de l'analyse historique quand un choc exceptionnel fausse la saisonnalite.</p>
+            </div>
+            <button id="clearExcludedYears" class="secondary-button">
+              <i data-lucide="x"></i>
+              Vider
+            </button>
+          </div>
+          <div class="event-presets" id="eventPresets">
+            <button class="event-chip" data-year="2020" data-event="Covid">Covid 2020</button>
+            <button class="event-chip" data-year="2022" data-event="Inflation et hausse des taux">Taux 2022</button>
+            <button class="event-chip" data-year="2023" data-event="Crise bancaire regionale">Banques 2023</button>
+            <button class="event-chip" data-year="2008" data-event="Crise financiere">Crise 2008</button>
+          </div>
+          <div class="event-manual">
+            <label class="field">
+              <span>Annees exclues</span>
+              <input id="excludedYearsInput" type="text" placeholder="Ex: 2020, 2022">
+            </label>
+            <div id="excludedYearsPreview" class="excluded-years-preview">Aucune annee exclue.</div>
+          </div>
+        </section>
+
+        <section class="model-panel">
+          <div class="model-heading">
+            <div>
+              <h2>Modeles de prediction</h2>
+              <p>Choisis les validations a utiliser avant de calculer les entrees LONG et SHORT.</p>
+            </div>
+          </div>
+          <div class="model-options" id="predictionModels">
+            <label class="model-option">
+              <input type="checkbox" value="seasonal" checked>
+              <span>Saisonnalite</span>
+            </label>
+            <label class="model-option">
+              <input type="checkbox" value="similarity">
+              <span>Annee similaire</span>
+            </label>
+            <label class="model-option">
+              <input type="checkbox" value="market_residual">
+              <span>Residuel marche</span>
+            </label>
+            <label class="model-option">
+              <input type="checkbox" value="ml_classic">
+              <span>ML classique</span>
+            </label>
+            <label class="model-option">
+              <input type="checkbox" value="ensemble">
+              <span>Ensemble</span>
+            </label>
+          </div>
+        </section>
+
+        <section class="walk-forward-panel">
+          <div class="walk-forward-controls">
+            <label class="compact-field">
+              <span>Date simulee</span>
+              <input id="walkForwardDateInput" type="date" value="2026-04-15">
+            </label>
+            <button id="runWalkForward" class="secondary-button">
+              <i data-lucide="history"></i>
+              Verifier hors echantillon
+            </button>
+            <button id="copyWalkForward" class="secondary-button" disabled>
+              <i data-lucide="copy"></i>
+              Copier TradingView
+            </button>
+            <button id="showConclusion" class="secondary-button" disabled>
+              <i data-lucide="badge-check"></i>
+              Conclusion
+            </button>
+          </div>
+          <div id="walkForwardConclusion" class="conclusion-box" hidden></div>
+          <div id="walkForwardResults" class="walk-forward-results" hidden></div>
+          <textarea id="walkForwardScript" class="script-box" spellcheck="false" readonly hidden></textarea>
+        </section>
+
+        <section class="status-line" id="statusLine">
+          Choisis une compagnie ou lance l'analyse AAPL.
+        </section>
+
+        <section class="signals-grid" id="signalsGrid">
+          <article class="signal-card muted">
+            <span>LONG</span>
+            <strong>En attente</strong>
+            <small>Achat puis vente</small>
+          </article>
+          <article class="signal-card muted">
+            <span>SHORT</span>
+            <strong>En attente</strong>
+            <small>Short puis couverture</small>
+          </article>
+        </section>
+
+        <section class="agent-panel" id="agentPanel">
+          <div class="agent-header">
+            <div>
+              <h2>ChatGPT Agent</h2>
+              <p>Analyse les signaux avec le contexte actuel: SPY, QQQ, IWM, VIX et secteur.</p>
+            </div>
+            <button id="runMarketAgent" class="secondary-button" disabled>
+              <i data-lucide="brain-circuit"></i>
+              Analyser le marche
+            </button>
+          </div>
+          <div id="agentResult" class="agent-result muted">
+            Lance d'abord une analyse saisonniere, puis demande a l'agent de valider les entrees.
+          </div>
+        </section>
+
+        <section class="chart-wrap">
+          <div class="chart-note">
+            Lignes de modeles: vert valide, orange prudent, rouge rejete. Les styles differencient les algorithmes.
+          </div>
+          <div id="chart"></div>
+        </section>
+
+        <section class="year-match-panel">
+          <div class="year-match-header">
+            <div>
+              <h2>Annee similaire</h2>
+              <p>Compare l'annee courante depuis janvier avec les annees precedentes et detecte la courbe la plus proche.</p>
+            </div>
+            <button id="runYearMatch" class="secondary-button">
+              <i data-lucide="git-compare-arrows"></i>
+              Comparer 2026
+            </button>
+          </div>
+          <div id="yearMatchSummary" class="year-match-summary muted">
+            Lance la comparaison pour trouver l'annee historique la plus proche.
+          </div>
+          <div id="yearMatchChart" class="year-match-chart"></div>
+        </section>
+
+        <section class="tradingview-export" id="tradingViewExport" hidden>
+          <div class="export-header">
+            <div>
+              <h2>TradingView</h2>
+              <p>Colle ce Pine Script dans Pine Editor, puis clique Add to chart.</p>
+            </div>
+            <div class="button-row">
+              <button id="copyPine" class="secondary-button">
+                <i data-lucide="copy"></i>
+                Copier
+              </button>
+            </div>
+          </div>
+          <textarea id="pineCode" spellcheck="false" readonly></textarea>
+        </section>
+      </main>
+    </div>
+
+    <script src="/static/app.js"></script>
+    <script>
+      if ("serviceWorker" in navigator) {
+        window.addEventListener("load", () => {
+          navigator.serviceWorker.register("/service-worker.js");
+        });
+      }
+    </script>
+  </body>
+</html>
