@@ -798,6 +798,117 @@ select {
   height: 540px;
 }
 
+.trade-plan-panel {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  padding: 14px;
+  display: grid;
+  gap: 12px;
+}
+
+.trade-plan-header h2 {
+  margin: 0 0 4px;
+  font-size: 17px;
+  line-height: 1.15;
+}
+
+.trade-plan-header p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.trade-plan-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.trade-plan-card {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fbfcfd;
+  padding: 14px;
+  display: grid;
+  gap: 12px;
+}
+
+.trade-plan-card.long {
+  border-color: #abefc6;
+}
+
+.trade-plan-card.short {
+  border-color: #fecdca;
+}
+
+.trade-plan-card.muted {
+  color: var(--muted);
+}
+
+.trade-plan-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.trade-plan-title span,
+.trade-plan-card > span {
+  width: fit-content;
+  border-radius: 999px;
+  padding: 4px 8px;
+  color: white;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.trade-plan-card.long .trade-plan-title span {
+  background: var(--buy);
+}
+
+.trade-plan-card.short .trade-plan-title span {
+  background: var(--sell);
+}
+
+.trade-plan-card.muted > span {
+  background: #98a2b3;
+}
+
+.trade-plan-main,
+.trade-plan-levels {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.trade-plan-main div,
+.trade-plan-levels div,
+.trade-plan-result {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #ffffff;
+  padding: 10px;
+  display: grid;
+  gap: 3px;
+}
+
+.trade-plan-card small,
+.trade-plan-result span {
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+.trade-plan-card p {
+  margin: 0;
+  color: #334155;
+  line-height: 1.45;
+}
+
+.trade-plan-result strong {
+  font-size: 17px;
+}
+
 @media (max-width: 980px) {
   .app-shell {
     grid-template-columns: 1fr;
@@ -846,7 +957,13 @@ select {
   }
 
   .two-col,
-  .signals-grid {
+  .signals-grid,
+  .trade-plan-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .trade-plan-main,
+  .trade-plan-levels {
     grid-template-columns: 1fr;
   }
 

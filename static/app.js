@@ -8,6 +8,7 @@ const state = {
   loading: false,
   requestId: 0,
   lastSignals: [],
+  lastTradePlans: [],
   lastWalkForward: null,
   lastPineCode: "",
   lastWalkForwardPineCode: "",
@@ -39,6 +40,7 @@ const els = {
   minWindowInput: document.querySelector("#minWindowInput"),
   maxWindowInput: document.querySelector("#maxWindowInput"),
   signalsGrid: document.querySelector("#signalsGrid"),
+  tradePlans: document.querySelector("#tradePlans"),
   runMarketAgent: document.querySelector("#runMarketAgent"),
   agentResult: document.querySelector("#agentResult"),
   runYearMatch: document.querySelector("#runYearMatch"),
@@ -188,7 +190,9 @@ async function runAnalysis() {
     updateSelected(data.stock, false);
     updateFacets(data.facets);
     state.lastSignals = data.signals;
+    state.lastTradePlans = data.trade_plans || [];
     renderSignals(data.signals);
+    renderTradePlans(state.lastTradePlans);
     renderTradingViewExport(data.stock, data.signals);
     clearMarketAgent(false);
     els.runMarketAgent.disabled = false;
@@ -657,9 +661,11 @@ function updateExcludedYearsUI() {
 
 function clearTradingViewExport() {
   state.lastSignals = [];
+  state.lastTradePlans = [];
   state.lastPineCode = "";
   els.tradingViewExport.hidden = true;
   els.pineCode.value = "";
+  renderTradePlans([]);
 }
 
 function renderSignals(signals) {
@@ -685,6 +691,72 @@ function renderSignals(signals) {
     `;
     els.signalsGrid.appendChild(card);
   });
+}
+
+function renderTradePlans(plans) {
+  if (!plans.length) {
+    els.tradePlans.innerHTML = `
+      <article class="trade-plan-card muted">
+        <span>LONG</span>
+        <strong>En attente</strong>
+        <small>Lance une analyse pour calculer le plan.</small>
+      </article>
+      <article class="trade-plan-card muted">
+        <span>SHORT</span>
+        <strong>En attente</strong>
+        <small>Lance une analyse pour calculer le plan.</small>
+      </article>
+    `;
+    return;
+  }
+
+  els.tradePlans.innerHTML = plans
+    .map((plan) => {
+      const isLong = plan.side === "LONG";
+      const action = isLong ? "Achat puis vente" : "Short puis couverture";
+      const closeLabel = isLong ? "Sortie optimale" : "Couverture optimale";
+      const supportText = `${formatNullablePrice(plan.support_1)} / ${formatNullablePrice(plan.support_2)}`;
+      const resistanceText = `${formatNullablePrice(plan.resistance_1)} / ${formatNullablePrice(plan.resistance_2)}`;
+      return `
+        <article class="trade-plan-card ${isLong ? "long" : "short"}">
+          <div class="trade-plan-title">
+            <span>${escapeHtml(plan.side)}</span>
+            <strong>${escapeHtml(action)}</strong>
+          </div>
+          <div class="trade-plan-main">
+            <div>
+              <small>Date entree</small>
+              <strong>${escapeHtml(plan.entry_date)}</strong>
+            </div>
+            <div>
+              <small>Date sortie</small>
+              <strong>${escapeHtml(plan.exit_date)}</strong>
+            </div>
+            <div>
+              <small>Entree ideale</small>
+              <strong>${formatNullablePrice(plan.ideal_entry)}</strong>
+            </div>
+            <div>
+              <small>${closeLabel}</small>
+              <strong>${formatNullablePrice(plan.optimal_exit)}</strong>
+            </div>
+          </div>
+          <div class="trade-plan-levels">
+            <div><small>Zone entree</small><b>${formatNullablePrice(plan.entry_zone_low)} -> ${formatNullablePrice(plan.entry_zone_high)}</b></div>
+            <div><small>Stop / invalidation</small><b>${formatNullablePrice(plan.stop_price)}</b></div>
+            <div><small>Supports</small><b>${supportText}</b></div>
+            <div><small>Resistances</small><b>${resistanceText}</b></div>
+          </div>
+          <div class="trade-plan-result">
+            <strong>Gain potentiel ${formatNullablePct(plan.potential_gain_pct)}</strong>
+            <span>Risque estime ${formatNullablePct(plan.risk_pct)} · ATR 14 ${formatNullablePrice(plan.atr_14)}</span>
+          </div>
+          <p>${escapeHtml(plan.thesis)}</p>
+          <small>Stat saisonniere: ${formatNullablePct(plan.expected_return_pct)} attendu, reussite ${formatNullablePct(plan.win_rate_pct)}.</small>
+        </article>
+      `;
+    })
+    .join("");
 }
 
 function clearMarketAgent(resetButton = true) {

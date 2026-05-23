@@ -53,6 +53,7 @@ class AnalysisResult:
     path_frame: pd.DataFrame
     calendar_frame: pd.DataFrame
     signal_frame: pd.DataFrame
+    trade_plans: list[dict[str, object]]
     figure: go.Figure
 
 
@@ -368,6 +369,136 @@ def make_signal_frame(signals: Iterable[SignalWindow]) -> pd.DataFrame:
             for signal in signals
         ]
     )
+
+
+def build_trade_plans(
+    prices: pd.DataFrame,
+    signals: Iterable[SignalWindow],
+    as_of: date,
+    path_length: int,
+) -> list[dict[str, object]]:
+    current_prices = prices.loc[prices.index <= pd.Timestamp(as_of)].copy()
+    if current_prices.empty:
+        current_prices = prices.copy()
+    recent = current_prices.tail(160)
+    current_close = float(current_prices.iloc[-1]["Close"])
+    atr = average_true_range(recent)
+    levels = support_resistance_levels(recent, current_close)
+    x_dates = chart_axis_dates(as_of, path_length)
+
+    plans: list[dict[str, object]] = []
+    for signal in signals:
+        entry_date = x_dates[signal.entry_day] if signal.entry_day < len(x_dates) else x_dates[-1]
+        exit_date = x_dates[signal.exit_day] if signal.exit_day < len(x_dates) else x_dates[-1]
+        expected = signal.expected_return_pct / 100.0
+        if signal.side == "LONG":
+            support = levels["support_1"] or current_close
+            support_2 = levels["support_2"] or support
+            resistance = levels["resistance_1"] or current_close * (1 + max(expected, 0.03))
+            ideal_entry = choose_long_entry(current_close, support, resistance, atr)
+            zone_low = min(ideal_entry, support)
+            zone_high = max(ideal_entry, min(current_close, ideal_entry + atr * 0.6))
+            stop = min(support_2, support - atr)
+            target_seasonal = ideal_entry * (1 + max(expected, 0.01))
+            target = max(target_seasonal, resistance)
+            potential = (target / ideal_entry - 1.0) * 100.0
+            risk = (ideal_entry / stop - 1.0) * 100.0 if stop > 0 else None
+            thesis = "Acheter pres du support ou sur cassure confirmee, puis viser la resistance/objectif saisonnier."
+        else:
+            resistance = levels["resistance_1"] or current_close
+            resistance_2 = levels["resistance_2"] or resistance
+            support = levels["support_1"] or current_close * (1 - max(expected, 0.03))
+            ideal_entry = choose_short_entry(current_close, support, resistance, atr)
+            zone_low = min(ideal_entry, max(current_close, ideal_entry - atr * 0.6))
+            zone_high = max(ideal_entry, resistance)
+            stop = max(resistance_2, resistance + atr)
+            target_seasonal = ideal_entry * (1 - max(expected, 0.01))
+            target = min(target_seasonal, support)
+            potential = (ideal_entry / target - 1.0) * 100.0 if target > 0 else None
+            risk = (stop / ideal_entry - 1.0) * 100.0 if ideal_entry > 0 else None
+            thesis = "Shorter pres de la resistance ou apres rejet, puis viser le support/objectif saisonnier."
+
+        plans.append(
+            {
+                "side": signal.side,
+                "entry_date": entry_date.strftime("%Y-%m-%d"),
+                "exit_date": exit_date.strftime("%Y-%m-%d"),
+                "entry_month_day": signal.entry_label,
+                "exit_month_day": signal.exit_label,
+                "current_close": round(current_close, 2),
+                "ideal_entry": round(ideal_entry, 2),
+                "entry_zone_low": round(zone_low, 2),
+                "entry_zone_high": round(zone_high, 2),
+                "optimal_exit": round(target, 2),
+                "stop_price": round(stop, 2),
+                "potential_gain_pct": round(potential, 2) if potential is not None else None,
+                "risk_pct": round(risk, 2) if risk is not None else None,
+                "support_1": round(levels["support_1"], 2) if levels["support_1"] else None,
+                "support_2": round(levels["support_2"], 2) if levels["support_2"] else None,
+                "resistance_1": round(levels["resistance_1"], 2) if levels["resistance_1"] else None,
+                "resistance_2": round(levels["resistance_2"], 2) if levels["resistance_2"] else None,
+                "atr_14": round(atr, 2),
+                "expected_return_pct": round(signal.expected_return_pct, 2),
+                "win_rate_pct": round(signal.win_rate_pct, 1),
+                "thesis": thesis,
+            }
+        )
+    return plans
+
+
+def average_true_range(prices: pd.DataFrame, period: int = 14) -> float:
+    if prices.empty:
+        return 0.0
+    high_low = prices["High"] - prices["Low"]
+    high_close = (prices["High"] - prices["Close"].shift()).abs()
+    low_close = (prices["Low"] - prices["Close"].shift()).abs()
+    true_range = pd.concat([high_low, high_close, low_close], axis=1).max(axis=1)
+    atr = true_range.rolling(period).mean().dropna()
+    if atr.empty:
+        return float(true_range.mean() or 0.0)
+    return float(atr.iloc[-1])
+
+
+def support_resistance_levels(prices: pd.DataFrame, current_close: float) -> dict[str, float | None]:
+    if prices.empty:
+        return {"support_1": None, "support_2": None, "resistance_1": None, "resistance_2": None}
+
+    lows = prices["Low"].dropna()
+    highs = prices["High"].dropna()
+    pivot_lows = lows[(lows.shift(2) > lows) & (lows.shift(1) > lows) & (lows.shift(-1) > lows) & (lows.shift(-2) > lows)]
+    pivot_highs = highs[(highs.shift(2) < highs) & (highs.shift(1) < highs) & (highs.shift(-1) < highs) & (highs.shift(-2) < highs)]
+
+    support_candidates = pivot_lows[pivot_lows <= current_close].tolist()
+    resistance_candidates = pivot_highs[pivot_highs >= current_close].tolist()
+    if not support_candidates:
+        support_candidates = lows[lows <= current_close].tail(60).tolist()
+    if not resistance_candidates:
+        resistance_candidates = highs[highs >= current_close].tail(60).tolist()
+
+    supports = sorted(set(round(float(value), 2) for value in support_candidates), reverse=True)
+    resistances = sorted(set(round(float(value), 2) for value in resistance_candidates))
+    return {
+        "support_1": supports[0] if len(supports) > 0 else None,
+        "support_2": supports[1] if len(supports) > 1 else (supports[0] if supports else None),
+        "resistance_1": resistances[0] if len(resistances) > 0 else None,
+        "resistance_2": resistances[1] if len(resistances) > 1 else (resistances[0] if resistances else None),
+    }
+
+
+def choose_long_entry(current_close: float, support: float, resistance: float, atr: float) -> float:
+    if support > 0 and (current_close - support) / current_close <= 0.04:
+        return support + atr * 0.15
+    if resistance > current_close and (resistance - current_close) / current_close <= 0.025:
+        return resistance + atr * 0.1
+    return current_close
+
+
+def choose_short_entry(current_close: float, support: float, resistance: float, atr: float) -> float:
+    if resistance > 0 and (resistance - current_close) / current_close <= 0.04:
+        return resistance - atr * 0.15
+    if support < current_close and (current_close - support) / current_close <= 0.025:
+        return support - atr * 0.1
+    return current_close
 
 
 def add_model_votes(
@@ -780,6 +911,7 @@ def analyze_ticker(
         except Exception:
             market_path_frame = None
     signal_frame = add_model_votes(signal_frame, path_frame, market_path_frame, prediction_models)
+    trade_plans = build_trade_plans(prices, [long_signal, short_signal], as_of, len(path_frame.index))
     figure = create_figure(ticker, path_frame, long_signal, short_signal, as_of, signal_frame)
 
     return AnalysisResult(
@@ -788,6 +920,7 @@ def analyze_ticker(
         path_frame=path_frame,
         calendar_frame=calendar_frame,
         signal_frame=signal_frame,
+        trade_plans=trade_plans,
         figure=figure,
     )
 

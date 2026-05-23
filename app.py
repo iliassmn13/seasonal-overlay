@@ -105,6 +105,7 @@ def api_analyze():
         {
             "stock": stock.__dict__,
             "signals": result.signal_frame.to_dict(orient="records"),
+            "trade_plans": result.trade_plans,
             "figure": json.loads(json.dumps(result.figure, cls=PlotlyJSONEncoder)),
             "paths": {
                 "years": list(result.path_frame.columns),
