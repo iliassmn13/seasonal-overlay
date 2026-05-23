@@ -23,9 +23,16 @@
             <h1>Seasonal Overlay</h1>
             <p><span id="stock-count">{{ facets.total }}</span> tickers US · <span id="enriched-count">{{ facets.enriched }}</span> enrichis</p>
           </div>
-          <button id="refreshListings" class="icon-button" title="Rafraichir les tickers US">
-            <i data-lucide="refresh-cw"></i>
-          </button>
+          <div class="brand-actions">
+            <button id="refreshListings" class="icon-button" title="Rafraichir les tickers US">
+              <i data-lucide="refresh-cw"></i>
+            </button>
+            <form method="post" action="/logout">
+              <button class="icon-button" title="Deconnexion">
+                <i data-lucide="log-out"></i>
+              </button>
+            </form>
+          </div>
         </div>
 
         <div class="control-stack">
@@ -242,6 +249,22 @@
               <strong>En attente</strong>
               <small>Lance une analyse pour calculer le plan.</small>
             </article>
+          </div>
+        </section>
+
+        <section class="trade-tracker-panel">
+          <div class="trade-tracker-header">
+            <div>
+              <h2>Suivi des trades actifs</h2>
+              <p>Trades que tu as decides de suivre, avec rapport journalier possible par email.</p>
+            </div>
+            <button id="sendTradeReport" class="secondary-button">
+              <i data-lucide="mail"></i>
+              Envoyer rapport
+            </button>
+          </div>
+          <div id="trackedTrades" class="tracked-trades muted">
+            Aucun trade actif suivi.
           </div>
         </section>
 

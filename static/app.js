@@ -9,6 +9,7 @@ const state = {
   requestId: 0,
   lastSignals: [],
   lastTradePlans: [],
+  trackedTrades: [],
   lastWalkForward: null,
   lastPineCode: "",
   lastWalkForwardPineCode: "",
@@ -41,6 +42,8 @@ const els = {
   maxWindowInput: document.querySelector("#maxWindowInput"),
   signalsGrid: document.querySelector("#signalsGrid"),
   tradePlans: document.querySelector("#tradePlans"),
+  trackedTrades: document.querySelector("#trackedTrades"),
+  sendTradeReport: document.querySelector("#sendTradeReport"),
   runMarketAgent: document.querySelector("#runMarketAgent"),
   agentResult: document.querySelector("#agentResult"),
   runYearMatch: document.querySelector("#runYearMatch"),
@@ -69,6 +72,7 @@ function setLoading(isLoading) {
   els.runWalkForward.disabled = isLoading;
   els.runMarketAgent.disabled = isLoading || state.lastSignals.length === 0;
   els.runYearMatch.disabled = isLoading;
+  els.sendTradeReport.disabled = isLoading;
   els.refreshListings.disabled = isLoading;
   els.copyWalkForward.disabled = isLoading || !state.lastWalkForward;
   els.showConclusion.disabled = isLoading || !state.lastWalkForward;
@@ -753,10 +757,136 @@ function renderTradePlans(plans) {
           </div>
           <p>${escapeHtml(plan.thesis)}</p>
           <small>Stat saisonniere: ${formatNullablePct(plan.expected_return_pct)} attendu, reussite ${formatNullablePct(plan.win_rate_pct)}.</small>
+          <button class="secondary-button track-trade-button" data-side="${escapeHtml(plan.side)}">
+            Suivre ce trade
+          </button>
         </article>
       `;
     })
     .join("");
+  els.tradePlans.querySelectorAll(".track-trade-button").forEach((button) => {
+    button.addEventListener("click", () => {
+      const plan = plans.find((item) => item.side === button.dataset.side);
+      if (plan) {
+        trackTrade(plan);
+      }
+    });
+  });
+}
+
+async function trackTrade(plan) {
+  setLoading(true);
+  setStatus(`Ajout du trade ${state.selected.symbol} ${plan.side} au suivi...`);
+  try {
+    const response = await fetch("/api/trades", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ticker: state.selected.symbol, plan }),
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.error || "Impossible de suivre ce trade.");
+    }
+    await loadTrackedTrades();
+    setStatus(`${state.selected.symbol} ${plan.side}: trade ajoute au suivi.`);
+  } catch (error) {
+    setStatus(error.message, "error");
+  } finally {
+    setLoading(false);
+  }
+}
+
+async function loadTrackedTrades() {
+  try {
+    const response = await fetch("/api/trades");
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.error || "Impossible de charger les trades.");
+    }
+    state.trackedTrades = data.trades || [];
+    renderTrackedTrades(state.trackedTrades);
+  } catch (error) {
+    els.trackedTrades.className = "tracked-trades error";
+    els.trackedTrades.textContent = error.message;
+  }
+}
+
+function renderTrackedTrades(trades) {
+  if (!trades.length) {
+    els.trackedTrades.className = "tracked-trades muted";
+    els.trackedTrades.innerHTML = "Aucun trade actif suivi.";
+    return;
+  }
+  els.trackedTrades.className = "tracked-trades";
+  els.trackedTrades.innerHTML = `
+    <table class="result-table">
+      <thead>
+        <tr>
+          <th>Ticker</th>
+          <th>Side</th>
+          <th>Entree</th>
+          <th>Objectif</th>
+          <th>Stop</th>
+          <th>Sortie prevue</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        ${trades.map((trade) => `
+          <tr>
+            <td><strong>${escapeHtml(trade.ticker)}</strong></td>
+            <td>${escapeHtml(trade.side)}</td>
+            <td>${formatNullablePrice(trade.entry_price)}<br><small>${escapeHtml(trade.entry_date)}</small></td>
+            <td>${formatNullablePrice(trade.target_price)}</td>
+            <td>${formatNullablePrice(trade.stop_price)}</td>
+            <td>${escapeHtml(trade.exit_date)}</td>
+            <td><button class="secondary-button close-trade-button" data-id="${trade.id}">Fermer</button></td>
+          </tr>
+        `).join("")}
+      </tbody>
+    </table>
+  `;
+  els.trackedTrades.querySelectorAll(".close-trade-button").forEach((button) => {
+    button.addEventListener("click", () => closeTrackedTrade(button.dataset.id));
+  });
+}
+
+async function closeTrackedTrade(id) {
+  setLoading(true);
+  try {
+    const response = await fetch(`/api/trades/${id}/close`, { method: "POST" });
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.error || "Impossible de fermer le trade.");
+    }
+    await loadTrackedTrades();
+    setStatus(`Trade #${id} ferme.`);
+  } catch (error) {
+    setStatus(error.message, "error");
+  } finally {
+    setLoading(false);
+  }
+}
+
+async function sendTradeReport() {
+  setLoading(true);
+  setStatus("Envoi du rapport de suivi a kanwise2020@gmail.com...");
+  try {
+    const response = await fetch("/api/trades/report", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ to_email: "kanwise2020@gmail.com" }),
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.error || "Impossible d'envoyer le rapport.");
+    }
+    setStatus(`Rapport envoye a ${data.sent_to} avec ${data.count} trade(s).`);
+  } catch (error) {
+    setStatus(error.message, "error");
+  } finally {
+    setLoading(false);
+  }
 }
 
 function clearMarketAgent(resetButton = true) {
@@ -1144,6 +1274,7 @@ els.runAnalysis.addEventListener("click", runAnalysis);
 els.runWalkForward.addEventListener("click", runWalkForward);
 els.runMarketAgent.addEventListener("click", runMarketAgent);
 els.runYearMatch.addEventListener("click", runYearMatch);
+els.sendTradeReport.addEventListener("click", sendTradeReport);
 els.asOfInput.addEventListener("change", () => {
   if (!els.endDateInput.value || parseInputDate(els.endDateInput.value) <= parseInputDate(els.asOfInput.value)) {
     els.endDateInput.value = addMonths(els.asOfInput.value, 2);
@@ -1175,4 +1306,5 @@ if (window.lucide) {
 
 initializeEndDate();
 updateExcludedYearsUI();
+loadTrackedTrades();
 runAnalysis();

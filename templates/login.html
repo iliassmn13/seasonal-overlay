@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0f766e">
+    <title>Connexion - Seasonal Overlay</title>
+    <link rel="stylesheet" href="/static/styles.css">
+  </head>
+  <body class="login-page">
+    <main class="login-card">
+      <h1>Seasonal Overlay</h1>
+      <p>Entre le mot de passe pour acceder a l'application.</p>
+      <form method="post" action="/login">
+        <label class="field">
+          <span>Mot de passe</span>
+          <input name="password" type="password" autocomplete="current-password" autofocus required>
+        </label>
+        {% if error %}
+          <div class="login-error">{{ error }}</div>
+        {% endif %}
+        <button class="primary-button" type="submit">Entrer</button>
+      </form>
+    </main>
+  </body>
+</html>
